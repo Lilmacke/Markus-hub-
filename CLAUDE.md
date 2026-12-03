@@ -46,8 +46,8 @@ kost och en 30-dagars-utmaning till en enda sida, byggd och serverad live av ser
   och `ai_nyckel.json` migreras dit automatiskt engångsvis om de hittas (döps sedan om till
   `.migrerad`) — se `_migrera_garmin_konto()`/`_migrera_ai_nyckel()` i hub.py. Genomfört
   2026-08-14.
-- `historik.csv` — daglig historik av nyckeltal (i git)
-- `raw_debug.json` — senaste rådata från Garmin (i git)
+- `historik.csv` — daglig historik av nyckeltal (endast lokalt)
+- `raw_debug.json` — senaste rådata från Garmin (endast lokalt)
 - `aktier_cache.json`, `ai_analys_cache.json` — cachar för att undvika onödiga API-anrop
 - `vecko_analys_cache.json` — cachad AI-veckoanalys ("Veckans mönster" på hemskärmen),
   genereras högst en gång per ISO-vecka av hub.py:s schemalagda körning
@@ -61,11 +61,9 @@ kost och en 30-dagars-utmaning till en enda sida, byggd och serverad live av ser
 
 ## Viktigt att veta om git
 
-`hub.py` och `server.py` var tidigare gitignorade och hade aldrig committats — bara
-`.gitignore`, `historik.csv` och `raw_debug.json` trackades, och de täta "automatisk
-uppdatering"-commiten var bara data-snapshots. Det ändrades 2026-08-14: källkoden är
-nu committad och pushad (commit `19619f7`), så det finns numera en riktig historik/
-backup av koden också.
+Källkod och dokumentation versionshanteras. Personliga runtime-filer, loggar, databaser,
+cachefiler och exporter ska stanna lokalt och ignoreras av git. Den automatiska
+GitHub-synkningen i `push_to_github()` lägger bara till källkod och dokumentation.
 
 ## Språk och stil
 
