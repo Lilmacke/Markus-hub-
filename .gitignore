@@ -21,3 +21,27 @@ kost_status.json
 kost_status.json.migrerad
 kost.db
 __pycache__/
+
+# Personlig/runtime-data
+raw_debug.json
+historik.csv
+*.log
+*.log.*
+logs/
+log/
+
+# Databaser och temporära SQLite-filer
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.sqlite-journal
+
+# Cachefiler och exporter
+*_cache.json
+exports/
+export/
+*.jsonl
+*.fit
+*.gpx
+*.tcx
