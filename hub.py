@@ -2006,7 +2006,7 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
             karta_div = f'<div id="{karta_id}" class="karta"></div>' if rutt else ""
 
             aktivitet_rader += f"""
-            <details class="karta-rad"{ontoggle}>
+            <details class="karta-rad activity-item"{ontoggle}>
                 <summary class="list-row">{rad_innehåll}</summary>
                 <div class="detalj-panel">
                     {detalj_rutor}
@@ -2111,6 +2111,34 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
             {svg_linjediagram("Body Battery", datum_lista, batteri_värden, y_min=0, y_max=100, y_steg=25, färg="#f59e0b", fyllning=True)}
         </div>
     </div>"""
+
+    # --- Veckosummering: aktiviteter senaste sju dagarna ---
+    idag = datetime.date.fromisoformat(garmin["datum"])
+    veckostart = idag - datetime.timedelta(days=6)
+    veckans_aktiviteter = []
+    for aktivitet in aktiviteter:
+        try:
+            aktivitetsdatum = datetime.date.fromisoformat((aktivitet.get("startTimeLocal") or "")[:10])
+        except ValueError:
+            continue
+        if veckostart <= aktivitetsdatum <= idag:
+            veckans_aktiviteter.append(aktivitet)
+    veckans_km = sum((a.get("distance") or 0) for a in veckans_aktiviteter) / 1000
+    veckans_timmar = sum((a.get("movingDuration") or a.get("duration") or 0) for a in veckans_aktiviteter) / 3600
+    veckans_kalorier = sum((a.get("calories") or 0) for a in veckans_aktiviteter)
+    veckosummering_html = f"""
+    <section class="weekly-brief card" aria-label="Träning senaste sju dagarna">
+        <div class="weekly-heading">
+            <div><span class="eyebrow">Senaste sju dagarna</span><h2>Veckan i rörelse</h2></div>
+            <span class="weekly-mark">7 dagar</span>
+        </div>
+        <div class="weekly-grid">
+            <div class="weekly-stat"><strong>{len(veckans_aktiviteter)}</strong><span>pass</span></div>
+            <div class="weekly-stat"><strong>{veckans_km:.1f}<small> km</small></strong><span>distans</span></div>
+            <div class="weekly-stat"><strong>{veckans_timmar:.1f}<small> h</small></strong><span>aktiv tid</span></div>
+            <div class="weekly-stat"><strong>{tal_sep(veckans_kalorier)}</strong><span>aktiva kcal</span></div>
+        </div>
+    </section>"""
 
     # --- Dagsvariation (puls & stress under dagen) ---
     puls_punkter = nedsampla(intraday_serie(garmin.get("puls_dagen"), "heartRateValues"), 200)
@@ -2313,12 +2341,52 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
                                          cursor:pointer; flex-shrink:0; }}
     .bock-rad.sparar {{ opacity:0.5; }}
 
+    /* Ny, tydligare navigering och veckosammanfattning */
+    body {{ max-width:1120px; margin:0 auto; padding:1.25rem 1.4rem 2rem; }}
+    .topbar {{ padding:0.8rem 0 1rem; border-bottom:1px solid var(--border); }}
+    .brand-mark {{ color:var(--green); font-size:.68rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }}
+    .topbar h1 {{ margin-top:.28rem; font-size:1.65rem; letter-spacing:-.035em; }}
+    .main-nav {{ position:sticky; top:0; z-index:20; display:flex; gap:.35rem; padding:.7rem 0 1rem;
+                 background:linear-gradient(var(--bg) 75%, rgba(11,14,20,0)); overflow:auto; scrollbar-width:none; }}
+    .main-nav::-webkit-scrollbar {{ display:none; }}
+    .nav-item {{ flex:0 0 auto; border:1px solid transparent; border-radius:999px; background:transparent;
+                 color:var(--muted); padding:.58rem .9rem; font-size:.8rem; font-weight:650; cursor:pointer; }}
+    .nav-item:hover {{ color:var(--text); background:var(--card-2); }}
+    .nav-item.active {{ color:var(--text); background:var(--card-2); border-color:rgba(34,197,94,.35); box-shadow:inset 0 0 0 1px rgba(34,197,94,.08); }}
+    .eyebrow {{ color:var(--green); font-size:.65rem; font-weight:800; text-transform:uppercase; letter-spacing:.13em; }}
+    .weekly-brief {{ background:linear-gradient(120deg,rgba(34,197,94,.10),rgba(59,130,246,.05) 55%,var(--card)); }}
+    .weekly-heading {{ display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; }}
+    .weekly-heading h2 {{ margin:.3rem 0 0; font-size:1rem; }}
+    .weekly-mark {{ border:1px solid var(--border); border-radius:999px; padding:.35rem .65rem; color:var(--muted); font-size:.7rem; }}
+    .weekly-grid {{ display:grid; grid-template-columns:repeat(4,1fr); gap:.7rem; }}
+    .weekly-stat {{ display:flex; flex-direction:column; gap:.2rem; padding:.85rem; border-radius:12px; background:rgba(0,0,0,.15); }}
+    .weekly-stat strong {{ font-size:1.35rem; letter-spacing:-.03em; }}
+    .weekly-stat strong small {{ color:var(--muted); font-size:.72rem; font-weight:500; }}
+    .weekly-stat span {{ color:var(--muted); font-size:.7rem; }}
+    .activity-search {{ display:flex; align-items:center; gap:.5rem; max-width:360px; margin:0 0 .8rem; }}
+    .activity-search input {{ width:100%; min-width:0; border:1px solid var(--border); border-radius:10px; background:var(--card-2);
+                             color:var(--text); padding:.65rem .8rem; font:inherit; font-size:.8rem; }}
+    .activity-search input:focus {{ outline:2px solid rgba(34,197,94,.5); outline-offset:1px; }}
+    .toast {{ position:fixed; right:1.2rem; bottom:1.2rem; z-index:50; max-width:min(360px,calc(100vw - 2rem));
+              border:1px solid var(--border); border-radius:12px; padding:.75rem 1rem; background:var(--card-2);
+              color:var(--text); font-size:.82rem; box-shadow:0 12px 35px rgba(0,0,0,.35); opacity:0; transform:translateY(8px);
+              pointer-events:none; transition:.2s ease; }}
+    .toast.visible {{ opacity:1; transform:none; }}
+    .card {{ border-radius:18px; }}
+    .tile {{ transition:transform .18s ease,border-color .18s ease; }}
+    .tile:hover {{ transform:translateY(-2px); border-color:rgba(255,255,255,.14); }}
+
     @media (max-width: 860px) {{
         .row-3 {{ grid-template-columns: 1fr; }}
         .row-4 {{ grid-template-columns: 1fr 1fr; }}
         .chart-grid {{ grid-template-columns: 1fr; }}
         .mini-stats {{ grid-template-columns: 1fr 1fr; }}
-        body {{ padding:1rem; }}
+        body {{ padding:1rem 1rem 6.3rem; }}
+        .main-nav {{ position:fixed; top:auto; bottom:0; left:0; right:0; padding:.55rem .5rem calc(.55rem + env(safe-area-inset-bottom));
+                     background:rgba(11,14,20,.96); border-top:1px solid var(--border); backdrop-filter:blur(18px); justify-content:space-around; }}
+        .nav-item {{ padding:.62rem .65rem; font-size:.68rem; }}
+        .weekly-grid {{ grid-template-columns:repeat(2,1fr); }}
+        .topbar {{ align-items:flex-start; }}
     }}
 </style>
 </head>
@@ -2338,27 +2406,45 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
     }}
     </script>
     <div class="topbar">
-        <h1 id="vy-titel">{halsning_text}</h1>
-        <div style="display:flex; align-items:center; gap:0.6rem;">
-            <button id="tillbaka-knapp" class="tillbaka-knapp" style="display:none;" onclick="visaVy('vy-hem')">← Tillbaka</button>
-            <div class="pill">Uppdaterad {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}</div>
-            <button id="uppdatera-knapp" class="uppdatera-knapp" onclick="uppdateraNu()">🔄 Uppdatera nu</button>
+        <div><div class="brand-mark">Markus Hub</div><h1 id="vy-titel">{halsning_text}</h1></div>
+        <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; justify-content:flex-end;">
+            <div class="pill">Synkad {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}</div>
+            <button id="uppdatera-knapp" class="uppdatera-knapp" onclick="uppdateraNu()">↻ Uppdatera</button>
         </div>
     </div>
+    <nav class="main-nav" aria-label="Huvudmeny">
+        <button class="nav-item active" data-vy="vy-hem" onclick="visaVy('vy-hem')">⌂ Översikt</button>
+        <button class="nav-item" data-vy="vy-traning" onclick="visaVy('vy-traning')">↗ Träning</button>
+        <button class="nav-item" data-vy="vy-kost" onclick="visaVy('vy-kost')">◉ Kost</button>
+        <button class="nav-item" data-vy="vy-portfolj" onclick="visaVy('vy-portfolj')">↗ Portfölj</button>
+        <button class="nav-item" data-vy="vy-kropp" onclick="visaVy('vy-kropp')">◎ Kropp</button>
+        <button class="nav-item" data-vy="vy-historik" onclick="visaVy('vy-historik')">⌁ Trender</button>
+    </nav>
+    <div id="status-toast" class="toast" role="status" aria-live="polite"></div>
     <script>
+    var toastTimer;
+    function visaToast(text) {{
+        var toast = document.getElementById('status-toast');
+        if (!toast) return;
+        toast.textContent = text;
+        toast.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function() {{ toast.classList.remove('visible'); }}, 4200);
+    }}
     function uppdateraNu() {{
         var knapp = document.getElementById('uppdatera-knapp');
         knapp.disabled = true;
-        knapp.textContent = 'Uppdaterar...';
+        knapp.textContent = 'Uppdaterar…';
         fetch('/uppdatera', {{method: 'POST'}})
             .then(function(svar) {{
-                if (!svar.ok) throw new Error('fel');
+                if (!svar.ok) throw new Error('Uppdateringen misslyckades. Kontrollera Garmin-anslutningen och försök igen.');
+                visaToast('Uppdateringen är klar. Laddar om sidan…');
                 location.reload();
             }})
-            .catch(function() {{
+            .catch(function(fel) {{
                 knapp.disabled = false;
-                knapp.textContent = '🔄 Uppdatera nu';
-                alert('Kunde inte uppdatera. Öppna sidan via serverlänken (Tailscale) för att kunna göra detta.');
+                knapp.textContent = '↻ Uppdatera';
+                visaToast(fel.message || 'Kunde inte uppdatera just nu. Försök igen om en stund.');
             }});
     }}
 
@@ -2372,12 +2458,36 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
         'vy-historik': 'Historik & trender'
     }};
     function visaVy(id) {{
-        document.querySelectorAll('.vy').forEach(function(el) {{ el.style.display = 'none'; }});
         var mal = document.getElementById(id);
-        if (mal) mal.style.display = 'flex';
+        if (!mal) return;
+        document.querySelectorAll('.vy').forEach(function(el) {{ el.style.display = 'none'; }});
+        mal.style.display = 'flex';
+        document.querySelectorAll('.nav-item').forEach(function(knapp) {{
+            var aktiv = knapp.dataset.vy === id;
+            knapp.classList.toggle('active', aktiv);
+            if (aktiv) knapp.setAttribute('aria-current', 'page');
+            else knapp.removeAttribute('aria-current');
+        }});
         document.getElementById('vy-titel').textContent = VY_NAMN[id] || HALSNING;
-        document.getElementById('tillbaka-knapp').style.display = (id === 'vy-hem') ? 'none' : 'inline-block';
+        if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
         window.scrollTo(0, 0);
+    }}
+    window.addEventListener('DOMContentLoaded', function() {{
+        var begärdVy = location.hash.slice(1);
+        visaVy(document.getElementById(begärdVy) ? begärdVy : 'vy-hem');
+    }});
+    function filtreraAktiviteter() {{
+        var fält = document.getElementById('aktivitetsfilter');
+        var sök = (fält.value || '').trim().toLocaleLowerCase('sv-SE');
+        var synliga = 0;
+        document.querySelectorAll('#aktivitetslista .karta-rad').forEach(function(rad) {{
+            var titel = rad.querySelector('.list-title');
+            var match = !sök || (titel && titel.textContent.toLocaleLowerCase('sv-SE').includes(sök));
+            rad.hidden = !match;
+            if (match) synliga++;
+        }});
+        var tomt = document.getElementById('aktivitet-tom');
+        if (tomt) tomt.hidden = synliga > 0;
     }}
     </script>
 
@@ -2392,6 +2502,8 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
             </div>
         </div>
 
+        {veckosummering_html}
+
         <div class="card">
             <h2>Analys <span class="tile-sub">gårdagen &amp; natten mot ditt snitt</span></h2>
             {insikter_html}
@@ -2403,14 +2515,6 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
 
         {utmaning_html}
 
-        <div class="card">
-            <h2>Mer</h2>
-            {meny_rad("🏃 Träning &amp; aktivitet", "vy-traning")}
-            {meny_rad("🍽️ Kost", "vy-kost")}
-            {meny_rad("💰 Portföljen", "vy-portfolj")}
-            {meny_rad("🧍 Kroppssammansättning", "vy-kropp")}
-            {meny_rad("📈 Historik &amp; trender", "vy-historik")}
-        </div>
     </div>
 
     <div class="vy" id="vy-traning" style="display:none;">
@@ -2458,7 +2562,9 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
 
         <div class="card">
             <h2>Senaste träning</h2>
-            <div class="list">
+            <label class="activity-search"><span aria-hidden="true">⌕</span><input id="aktivitetsfilter" type="search" placeholder="Sök bland passen" oninput="filtreraAktiviteter()" aria-label="Sök bland träningspass"></label>
+            <div id="aktivitet-tom" class="chart-empty" hidden>Inga pass matchar sökningen.</div>
+            <div id="aktivitetslista" class="list">
                 {aktivitet_rader}
             </div>
         </div>
@@ -2511,33 +2617,27 @@ def bygg_html(garmin, aktier, historik, utmaning_data=None):
 
 
 def push_to_github():
+    """Pusha enbart källkod och dokumentation — aldrig personlig runtime-data."""
     repo_path = r"C:\Users\marku\Desktop\garmin-hub"
 
     try:
         os.chdir(repo_path)
+        säkra_filer = ["hub.py", "server.py", ".gitignore", "CLAUDE.md"]
+        subprocess.run(["git", "add", "--"] + säkra_filer, check=True)
 
-        # Kolla om Git är initierat
-        result = subprocess.run(
-            ["git", "status", "--short"],
-            capture_output=True,
-            text=True,
-            check=True
-        )
-
-        if not result.stdout.strip():
-            print("Inga ändringar att pusha.")
+        staged = subprocess.run(["git", "diff", "--cached", "--quiet"])
+        if staged.returncode == 0:
+            print("Inga källkods- eller dokumentationsändringar att pusha.")
             return
+        if staged.returncode != 1:
+            raise subprocess.CalledProcessError(staged.returncode, staged.args)
 
-        # Lägg till och commit
-        subprocess.run(["git", "add", "raw_debug.json", "historik.csv", ".gitignore"], check=True)
         subprocess.run(
-            ["git", "commit", "-m", f"automatisk uppdatering {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}"],
+            ["git", "commit", "-m", f"uppdatera hubbens kod {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}"],
             check=True
         )
-
-        # Pusha till GitHub
         subprocess.run(["git", "push", "origin", "main"], check=True)
-        print("GitHub uppdaterat!")
+        print("Källkod och dokumentation uppdaterade på GitHub.")
 
     except subprocess.CalledProcessError as e:
         print(f"Git-fel: {e}")
