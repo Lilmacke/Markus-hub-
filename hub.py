@@ -7,7 +7,6 @@ committar historiken till git. Körs via schemaläggning en gång i timmen:
     py hub.py
 """
 
-import getpass
 import datetime
 import json
 import csv
@@ -18,7 +17,7 @@ import subprocess
 import sys
 import traceback
 
-from garminconnect import Garmin
+from garminconnect import Garmin, GarminConnectAuthenticationError
 import yfinance as yf
 import requests
 from winotify import Notification
@@ -75,6 +74,11 @@ HISTORIK_FIL = "historik.csv"
 KONTOFIL = "garmin_konto.json"
 AI_NYCKEL_FIL = "ai_nyckel.json"
 KEYRING_SERVICE = "garmin-hub"
+GARMIN_TOKENSTORE = os.path.join(
+    os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+    "GarminHub",
+    "garminconnect",
+)
 AI_CACHE_FIL = "ai_analys_cache.json"
 VECKO_ANALYS_CACHE_FIL = "vecko_analys_cache.json"
 AI_MODELL = "claude-haiku-4-5-20251001"
@@ -136,6 +140,49 @@ def spara_uppgifter(email, password):
     keyring.set_password(KEYRING_SERVICE, "garmin-losenord", password)
 
 
+def logga_in_garmin(interaktiv=False):
+    """Återanvänd Garmin-token automatiskt; MFA hanteras bara vid interaktiv återinloggning."""
+    os.makedirs(GARMIN_TOKENSTORE, exist_ok=True)
+    tokenfil = os.path.join(GARMIN_TOKENSTORE, "garmin_tokens.json")
+
+    if not interaktiv:
+        if not os.path.isfile(tokenfil):
+            raise RuntimeError(
+                "Garmin-session saknas. Kör `py hub.py --garmin-login` en gång i ett terminalfönster."
+            )
+        client = Garmin()
+        try:
+            client.login(GARMIN_TOKENSTORE)
+        except GarminConnectAuthenticationError as e:
+            raise RuntimeError(
+                "Garmin-sessionen behöver förnyas. Kör `py hub.py --garmin-login` i ett terminalfönster."
+            ) from e
+        print("Använder sparad Garmin-session.")
+        return client
+
+    sparat = hamta_sparade_uppgifter()
+    if not sparat:
+        raise RuntimeError(
+            "Garmin-inloggning saknas i Windows Credential Manager. Spara uppgifterna där innan du fortsätter."
+        )
+
+    def fråga_mfa():
+        if not sys.stdin.isatty():
+            raise RuntimeError(
+                "Garmin kräver en verifieringskod. Kör `py hub.py --garmin-login` i ett öppet terminalfönster."
+            )
+        return input("Ange Garmins engångskod: ").strip()
+
+    client = Garmin(
+        sparat["email"],
+        sparat["password"],
+        prompt_mfa=fråga_mfa,
+    )
+    client.login(GARMIN_TOKENSTORE)
+    print("Garmin-session sparad lokalt för framtida automatiska uppdateringar.")
+    return client
+
+
 def säker(func, *args, **kwargs):
     """Kör en Garmin-funktion, men krascha inte om den misslyckas."""
     try:
@@ -168,25 +215,7 @@ def hämta_rutt(client, activity_id, max_punkter=150):
 
 
 def hamta_garmin_data():
-    sparat = hamta_sparade_uppgifter()
-    if sparat:
-        print("Loggar in på Garmin Connect (sparade uppgifter)...")
-        email = sparat["email"]
-        password = sparat["password"]
-    else:
-        print("Loggar in på Garmin Connect...")
-        email = input("Garmin-epost: ")
-        password = getpass.getpass("Garmin-lösenord (syns inte när du skriver): ")
-        svar = input(
-            "Vill du spara uppgifterna lokalt så scriptet kan köras automatiskt "
-            "utan att du behöver skriva in dem varje gång? (j/n): "
-        )
-        if svar.strip().lower() == "j":
-            spara_uppgifter(email, password)
-            print(f"Sparat i {KONTOFIL} (ligger bara på din egen dator).")
-
-    client = Garmin(email, password)
-    client.login()
+    client = logga_in_garmin()
 
     today = datetime.date.today().isoformat()
 
@@ -2646,6 +2675,14 @@ def push_to_github():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--garmin-login"]:
+        try:
+            logga_in_garmin(interaktiv=True)
+            sys.exit(0)
+        except Exception as e:
+            print(f"Garmin-inloggning misslyckades: {type(e).__name__}: {e}")
+            sys.exit(1)
+
     try:
         garmin_data = hamta_garmin_data()
         aktiedata = hamta_aktiekurser(TICKERS)
